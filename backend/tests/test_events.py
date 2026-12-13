@@ -206,3 +206,19 @@ def test_search_events_by_category(
     resp = client.get("/api/events", params={"category": "theatre"})
     assert resp.status_code == 200
     assert [item["event_code"] for item in resp.json()] == ["C1"]
+
+
+def test_search_events_by_date_range(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    _seed_event(client, admin_headers, event_code="D1", name="Early", starts_at="2026-12-16T10:00:00Z")
+    _seed_event(client, admin_headers, event_code="D2", name="Mid", starts_at="2026-12-20T10:00:00Z")
+    _seed_event(client, admin_headers, event_code="D3", name="Late", starts_at="2026-12-28T10:00:00Z")
+
+    resp = client.get(
+        "/api/events",
+        params={"starts_from": "2026-12-18T00:00:00Z", "starts_to": "2026-12-24T23:59:59Z"},
+    )
+    assert resp.status_code == 200
+    assert [item["event_code"] for item in resp.json()] == ["D2"]
