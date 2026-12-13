@@ -130,6 +130,7 @@ def list_events(
     clock: Annotated[Clock, Depends(get_clock)],
     name: str | None = None,
     venue: str | None = None,
+    category: EventCategory | None = None,
 ) -> list[Event]:
     now = clock()
     stmt = select(Event).where(Event.starts_at > now)
@@ -137,5 +138,7 @@ def list_events(
         stmt = stmt.where(Event.name.ilike(f"%{name.strip()}%"))
     if venue and venue.strip():
         stmt = stmt.where(Event.venue.ilike(f"%{venue.strip()}%"))
+    if category is not None:
+        stmt = stmt.where(Event.category == category)
     stmt = stmt.order_by(Event.starts_at.asc())
     return list(db.scalars(stmt).all())
