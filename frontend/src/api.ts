@@ -151,3 +151,13 @@ export async function createBooking(eventId: number, tickets: number): Promise<B
     body: JSON.stringify({ event_id: eventId, tickets }),
   })
 }
+
+export async function fetchMyBookings(): Promise<BookingItem[]> {
+  return apiRequest<BookingItem[]>('/api/bookings/me')
+}
+
+export async function cancelBooking(bookingId: number): Promise<BookingItem> {
+  return apiRequest<BookingItem>(`/api/bookings/${bookingId}/cancel`, {
+    method: 'POST',
+  })
+}

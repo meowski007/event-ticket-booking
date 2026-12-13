@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
 import { clearStoredToken, fetchMe, getStoredToken, User } from './api'
 import { LoginPage, RegisterPage } from './AuthPages'
+import { BookingsPage } from './BookingsPage'
 import { EventsPage } from './EventsPage'
 
 export default function App() {
@@ -47,6 +48,11 @@ export default function App() {
                 <Link to="/" className="hover:text-[#e4572e]">
                   Events
                 </Link>
+                {user && (
+                  <Link to="/bookings" className="hover:text-[#e4572e]">
+                    My Bookings
+                  </Link>
+                )}
               </nav>
             </div>
 
@@ -87,6 +93,10 @@ export default function App() {
         <main className="mx-auto max-w-5xl px-4 py-8">
           <Routes>
             <Route path="/" element={<EventsPage user={user} />} />
+            <Route
+              path="/bookings"
+              element={<BookingsPage user={user} authLoading={authLoading} />}
+            />
             <Route path="/login" element={<LoginPage onAuthenticated={setUser} />} />
             <Route path="/register" element={<RegisterPage onAuthenticated={setUser} />} />
           </Routes>

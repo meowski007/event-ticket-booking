@@ -9,6 +9,7 @@ import {
   fetchEvents,
   User,
 } from './api'
+import { formatEventDate, formatMoney } from './format'
 
 const EMPTY_FILTERS: EventFilters = {
   q: '',
@@ -17,26 +18,6 @@ const EMPTY_FILTERS: EventFilters = {
   startsTo: '',
   minPrice: '',
   maxPrice: '',
-}
-
-function formatEventDate(iso: string): { date: string; time: string } {
-  const parsed = new Date(iso)
-  return {
-    date: parsed.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    }),
-    time: parsed.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
-  }
-}
-
-function formatMoney(raw: string): string {
-  const numeric = Number(raw)
-  return Number.isFinite(numeric) ? `$${numeric.toFixed(2)}` : `$${raw}`
 }
 
 interface EventsPageProps {
