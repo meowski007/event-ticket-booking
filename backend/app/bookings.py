@@ -136,8 +136,19 @@ def cancel_booking(
         raise AppError(403, "forbidden", "Only the booking owner can cancel this booking")
     if booking.event.starts_at <= clock():
         raise AppError(409, "event_started", "Cannot cancel after the event has started")
+    if booking.status == "cancelled":
+        raise AppError(409, "already_cancelled", "Booking is already cancelled")
 
-    booking.status = "cancelled"
+    # Conditional transition prevents concurrent double-cancel from refunding seats twice.
+    cancelled_id = db.scalar(
+        update(Booking)
+        .where(Booking.id == booking_id, Booking.status == "confirmed")
+        .values(status="cancelled")
+        .returning(Booking.id)
+    )
+    if cancelled_id is None:
+        raise AppError(409, "already_cancelled", "Booking is already cancelled")
+
     db.commit()
     db.refresh(booking)
     return BookingResponse.from_booking(booking)
