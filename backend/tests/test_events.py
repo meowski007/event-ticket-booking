@@ -110,3 +110,34 @@ def test_duplicate_event_code_on_update_gives_409(
     )
     assert conflict.status_code == 409
     assert conflict.json()["error"]["code"] == "duplicate_event_code"
+
+
+def test_list_events_returns_only_upcoming_ordered_by_starts_at(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    events = [
+        ("PAST-1", "Past Show", "2026-12-15T11:59:00Z"),
+        ("LATE-1", "Late Show", "2026-12-25T20:00:00Z"),
+        ("SOON-1", "Soon Show", "2026-12-16T18:00:00Z"),
+    ]
+    for code, name, starts_at in events:
+        resp = client.post(
+            "/api/events",
+            json={
+                "event_code": code,
+                "name": name,
+                "venue": "Main Arena",
+                "category": "concert",
+                "starts_at": starts_at,
+                "ticket_price": "50.00",
+                "seats_available": 100,
+            },
+            headers=admin_headers,
+        )
+        assert resp.status_code == 201
+
+    listing = client.get("/api/events")
+    assert listing.status_code == 200
+    codes = [item["event_code"] for item in listing.json()]
+    assert codes == ["SOON-1", "LATE-1"]
