@@ -194,3 +194,15 @@ def test_search_events_by_partial_venue(
     resp = client.get("/api/events", params={"venue": "note"})
     assert resp.status_code == 200
     assert [item["event_code"] for item in resp.json()] == ["V1"]
+
+
+def test_search_events_by_category(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    _seed_event(client, admin_headers, event_code="C1", name="Stage Play", category="theatre")
+    _seed_event(client, admin_headers, event_code="C2", name="Cup Final", category="sports")
+
+    resp = client.get("/api/events", params={"category": "theatre"})
+    assert resp.status_code == 200
+    assert [item["event_code"] for item in resp.json()] == ["C1"]
