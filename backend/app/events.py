@@ -34,7 +34,7 @@ def normalize_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-class EventCreate(BaseModel):
+class EventPayload(BaseModel):
     event_code: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=200)
     venue: str = Field(min_length=1, max_length=200)
@@ -67,7 +67,7 @@ events_router = APIRouter(prefix="/api/events", tags=["events"])
 
 @events_router.post("", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
 def create_event(
-    payload: EventCreate,
+    payload: EventPayload,
     db: Annotated[Session, Depends(get_db)],
     _admin: Annotated[User, Depends(require_admin)],
 ) -> Event:
@@ -85,6 +85,38 @@ def create_event(
         seats_available=payload.seats_available,
     )
     db.add(event)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppError(409, "duplicate_event_code", f"Event code '{code}' already exists") from exc
+    db.refresh(event)
+    return event
+
+
+@events_router.put("/{event_id}", response_model=EventResponse)
+def update_event(
+    event_id: int,
+    payload: EventPayload,
+    db: Annotated[Session, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_admin)],
+) -> Event:
+    event = db.get(Event, event_id)
+    if event is None:
+        raise AppError(404, "event_not_found", f"Event {event_id} not found")
+
+    code = payload.event_code.strip()
+    conflict = db.scalar(select(Event).where(Event.event_code == code, Event.id != event_id))
+    if conflict is not None:
+        raise AppError(409, "duplicate_event_code", f"Event code '{code}' already exists")
+
+    event.event_code = code
+    event.name = payload.name.strip()
+    event.venue = payload.venue.strip()
+    event.category = payload.category
+    event.starts_at = payload.starts_at
+    event.ticket_price = payload.ticket_price
+    event.seats_available = payload.seats_available
     try:
         db.commit()
     except IntegrityError as exc:
