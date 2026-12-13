@@ -76,3 +76,23 @@ def test_booking_rejects_invalid_ticket_counts_without_changing_seats(
         events_now = client.get("/api/events").json()
         current = next(item for item in events_now if item["id"] == event["id"])
         assert current["seats_available"] == 8
+
+
+def test_booking_more_seats_than_available_is_rejected_and_seats_unchanged(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    event = _create_event(client, admin_headers, event_code="CAP-1", seats_available=4)
+
+    rejected = client.post(
+        "/api/bookings",
+        json={"event_id": event["id"], "tickets": 5},
+        headers=customer_headers,
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] == "insufficient_seats"
+
+    events_now = client.get("/api/events").json()
+    current = next(item for item in events_now if item["id"] == event["id"])
+    assert current["seats_available"] == 4
