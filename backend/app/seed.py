@@ -13,20 +13,20 @@ def seed() -> None:
     now = datetime.now(UTC)
 
     with SessionLocal() as db:
-        if db.scalar(select(User).where(User.email == "admin@boxoffice.local")) is None:
+        if db.scalar(select(User).where(User.email == "admin@example.com")) is None:
             db.add(
                 User(
-                    email="admin@boxoffice.local",
+                    email="admin@example.com",
                     name="Box Office Admin",
                     password_hash=hash_password("admin1234"),
                     role="admin",
                     created_at=now,
                 )
             )
-        if db.scalar(select(User).where(User.email == "patron@boxoffice.local")) is None:
+        if db.scalar(select(User).where(User.email == "patron@example.com")) is None:
             db.add(
                 User(
-                    email="patron@boxoffice.local",
+                    email="patron@example.com",
                     name="Maya Lin",
                     password_hash=hash_password("patron1234"),
                     role="customer",
