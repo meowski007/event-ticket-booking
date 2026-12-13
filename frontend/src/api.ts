@@ -1,0 +1,98 @@
+const TOKEN_KEY = 'boxoffice_token'
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
+
+export interface User {
+  id: number
+  email: string
+  name: string
+  role: 'customer' | 'admin'
+}
+
+export interface TokenResponse {
+  access_token: string
+  token_type: string
+  user: User
+}
+
+export class ApiError extends Error {
+  status: number
+  code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY)
+}
+
+export function setStoredToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token)
+}
+
+export function clearStoredToken(): void {
+  localStorage.removeItem(TOKEN_KEY)
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+  const token = getStoredToken()
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, { ...init, headers })
+
+  if (!response.ok) {
+    let code = `http_${response.status}`
+    let message = `Request failed (${response.status})`
+    try {
+      const payload = (await response.json()) as {
+        error?: { code?: string; message?: string }
+      }
+      if (payload.error?.code) code = payload.error.code
+      if (payload.error?.message) message = payload.error.message
+    } catch {
+      // Non-JSON error body; keep fallback message.
+    }
+    if (response.status === 401 && token && !path.endsWith('/api/auth/login')) {
+      clearStoredToken()
+    }
+    throw new ApiError(response.status, code, message)
+  }
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+  return (await response.json()) as T
+}
+
+export async function login(email: string, password: string): Promise<TokenResponse> {
+  const result = await apiRequest<TokenResponse>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  })
+  setStoredToken(result.access_token)
+  return result
+}
+
+export async function registerAccount(
+  name: string,
+  email: string,
+  password: string,
+): Promise<User> {
+  return apiRequest<User>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ name, email, password }),
+  })
+}
+
+export async function fetchMe(): Promise<User> {
+  return apiRequest<User>('/api/auth/me')
+}
