@@ -62,3 +62,51 @@ def test_duplicate_event_code_on_create_gives_409(
     assert duplicate.status_code == 409
     assert duplicate.json()["error"]["code"] == "duplicate_event_code"
     assert "CONF-2026" in duplicate.json()["error"]["message"]
+
+
+def test_duplicate_event_code_on_update_gives_409(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    first = client.post(
+        "/api/events",
+        json={
+            "event_code": "EVT-1",
+            "name": "Event One",
+            "venue": "Hall A",
+            "category": "concert",
+            "starts_at": "2026-12-22T18:00:00Z",
+            "ticket_price": "25.00",
+            "seats_available": 50,
+        },
+        headers=admin_headers,
+    ).json()
+    second = client.post(
+        "/api/events",
+        json={
+            "event_code": "EVT-2",
+            "name": "Event Two",
+            "venue": "Hall B",
+            "category": "theatre",
+            "starts_at": "2026-12-23T18:00:00Z",
+            "ticket_price": "35.00",
+            "seats_available": 40,
+        },
+        headers=admin_headers,
+    ).json()
+
+    conflict = client.put(
+        f"/api/events/{second['id']}",
+        json={
+            "event_code": first["event_code"],
+            "name": "Event Two",
+            "venue": "Hall B",
+            "category": "theatre",
+            "starts_at": "2026-12-23T18:00:00Z",
+            "ticket_price": "35.00",
+            "seats_available": 40,
+        },
+        headers=admin_headers,
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "duplicate_event_code"
