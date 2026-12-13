@@ -110,6 +110,23 @@ export interface EventItem {
   seats_available: number
 }
 
-export async function fetchEvents(): Promise<EventItem[]> {
-  return apiRequest<EventItem[]>('/api/events')
+export interface EventFilters {
+  q?: string
+  category?: string
+  startsFrom?: string
+  startsTo?: string
+  minPrice?: string
+  maxPrice?: string
+}
+
+export async function fetchEvents(filters: EventFilters = {}): Promise<EventItem[]> {
+  const params = new URLSearchParams()
+  if (filters.q?.trim()) params.set('q', filters.q.trim())
+  if (filters.category) params.set('category', filters.category)
+  if (filters.startsFrom) params.set('starts_from', `${filters.startsFrom}T00:00:00Z`)
+  if (filters.startsTo) params.set('starts_to', `${filters.startsTo}T23:59:59Z`)
+  if (filters.minPrice?.trim()) params.set('min_price', filters.minPrice.trim())
+  if (filters.maxPrice?.trim()) params.set('max_price', filters.maxPrice.trim())
+  const query = params.toString()
+  return apiRequest<EventItem[]>(query ? `/api/events?${query}` : '/api/events')
 }

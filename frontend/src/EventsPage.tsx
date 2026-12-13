@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ApiError, EventItem, fetchEvents } from './api'
+import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { ApiError, EventFilters, EventItem, fetchEvents } from './api'
+
+const EMPTY_FILTERS: EventFilters = {
+  q: '',
+  category: '',
+  startsFrom: '',
+  startsTo: '',
+  minPrice: '',
+  maxPrice: '',
+}
 
 function formatEventDate(iso: string): { date: string; time: string } {
   const parsed = new Date(iso)
@@ -23,14 +32,16 @@ function formatMoney(raw: string): string {
 
 export function EventsPage() {
   const [events, setEvents] = useState<EventItem[]>([])
+  const [filters, setFilters] = useState<EventFilters>(EMPTY_FILTERS)
+  const [appliedFilters, setAppliedFilters] = useState<EventFilters>(EMPTY_FILTERS)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const loadEvents = useCallback(async () => {
+  const loadEvents = useCallback(async (activeFilters: EventFilters) => {
     setLoading(true)
     setError(null)
     try {
-      const items = await fetchEvents()
+      const items = await fetchEvents(activeFilters)
       setEvents(items)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to load upcoming events.')
@@ -40,8 +51,20 @@ export function EventsPage() {
   }, [])
 
   useEffect(() => {
-    void loadEvents()
-  }, [loadEvents])
+    void loadEvents(appliedFilters)
+  }, [appliedFilters, loadEvents])
+
+  function handleFilterSubmit(event: FormEvent) {
+    event.preventDefault()
+    setAppliedFilters({ ...filters })
+  }
+
+  function handleClear() {
+    setFilters(EMPTY_FILTERS)
+    setAppliedFilters(EMPTY_FILTERS)
+  }
+
+  const hasActiveFilters = Object.values(appliedFilters).some((value) => Boolean(value?.trim()))
 
   return (
     <section aria-label="Upcoming Events" className="space-y-6">
@@ -53,6 +76,131 @@ export function EventsPage() {
           {loading ? 'Loading...' : `${events.length} listed`}
         </span>
       </div>
+
+      <form
+        onSubmit={handleFilterSubmit}
+        className="grid grid-cols-1 gap-3 border border-[#181615] bg-[#fdfbf7] p-4 sm:grid-cols-2 lg:grid-cols-6"
+      >
+        <div className="sm:col-span-2">
+          <label htmlFor="filter-q" className="block font-mono text-[11px] uppercase text-[#5c554e]">
+            Search
+          </label>
+          <input
+            id="filter-q"
+            type="text"
+            placeholder="Name, venue, or code"
+            value={filters.q ?? ''}
+            onChange={(e) => setFilters((prev) => ({ ...prev, q: e.target.value }))}
+            className="mt-1 w-full border border-[#181615] bg-[#f6f2ea] px-2.5 py-1.5 text-sm focus:border-[#e4572e] focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="filter-category"
+            className="block font-mono text-[11px] uppercase text-[#5c554e]"
+          >
+            Category
+          </label>
+          <select
+            id="filter-category"
+            value={filters.category ?? ''}
+            onChange={(e) => setFilters((prev) => ({ ...prev, category: e.target.value }))}
+            className="mt-1 w-full border border-[#181615] bg-[#f6f2ea] px-2.5 py-1.5 text-sm focus:border-[#e4572e] focus:outline-none"
+          >
+            <option value="">All</option>
+            <option value="concert">Concert</option>
+            <option value="conference">Conference</option>
+            <option value="sports">Sports</option>
+            <option value="theatre">Theatre</option>
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="filter-from"
+            className="block font-mono text-[11px] uppercase text-[#5c554e]"
+          >
+            From Date
+          </label>
+          <input
+            id="filter-from"
+            type="date"
+            value={filters.startsFrom ?? ''}
+            onChange={(e) => setFilters((prev) => ({ ...prev, startsFrom: e.target.value }))}
+            className="mt-1 w-full border border-[#181615] bg-[#f6f2ea] px-2.5 py-1.5 font-mono text-xs focus:border-[#e4572e] focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="filter-to"
+            className="block font-mono text-[11px] uppercase text-[#5c554e]"
+          >
+            To Date
+          </label>
+          <input
+            id="filter-to"
+            type="date"
+            value={filters.startsTo ?? ''}
+            onChange={(e) => setFilters((prev) => ({ ...prev, startsTo: e.target.value }))}
+            className="mt-1 w-full border border-[#181615] bg-[#f6f2ea] px-2.5 py-1.5 font-mono text-xs focus:border-[#e4572e] focus:outline-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label
+              htmlFor="filter-min-price"
+              className="block font-mono text-[11px] uppercase text-[#5c554e]"
+            >
+              Min Price
+            </label>
+            <input
+              id="filter-min-price"
+              type="number"
+              min="0"
+              step="0.01"
+              value={filters.minPrice ?? ''}
+              onChange={(e) => setFilters((prev) => ({ ...prev, minPrice: e.target.value }))}
+              className="mt-1 w-full border border-[#181615] bg-[#f6f2ea] px-2 py-1.5 font-mono text-xs focus:border-[#e4572e] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="filter-max-price"
+              className="block font-mono text-[11px] uppercase text-[#5c554e]"
+            >
+              Max Price
+            </label>
+            <input
+              id="filter-max-price"
+              type="number"
+              min="0"
+              step="0.01"
+              value={filters.maxPrice ?? ''}
+              onChange={(e) => setFilters((prev) => ({ ...prev, maxPrice: e.target.value }))}
+              className="mt-1 w-full border border-[#181615] bg-[#f6f2ea] px-2 py-1.5 font-mono text-xs focus:border-[#e4572e] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-6">
+          <button
+            type="submit"
+            className="cursor-pointer bg-[#181615] px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-[#fdfbf7] hover:bg-[#e4572e]"
+          >
+            Apply Filters
+          </button>
+          <button
+            type="button"
+            onClick={handleClear}
+            className="cursor-pointer border border-[#181615] px-3 py-1.5 font-mono text-xs uppercase hover:bg-[#f6f2ea]"
+          >
+            Clear
+          </button>
+        </div>
+      </form>
 
       {loading && (
         <p className="border border-[#181615] bg-[#fdfbf7] px-4 py-6 font-mono text-xs uppercase text-[#5c554e]">
@@ -68,7 +216,7 @@ export function EventsPage() {
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => void loadEvents()}
+            onClick={() => void loadEvents(appliedFilters)}
             className="cursor-pointer border border-[#a63414] px-2.5 py-1 uppercase hover:bg-[#e4572e] hover:text-[#fdfbf7]"
           >
             Retry
@@ -78,7 +226,9 @@ export function EventsPage() {
 
       {!loading && !error && events.length === 0 && (
         <p className="border border-dashed border-[#181615] bg-[#fdfbf7] px-4 py-8 text-center font-mono text-xs uppercase text-[#5c554e]">
-          No upcoming events scheduled right now.
+          {hasActiveFilters
+            ? 'No upcoming events match these filters.'
+            : 'No upcoming events scheduled right now.'}
         </p>
       )}
 
