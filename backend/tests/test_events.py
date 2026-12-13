@@ -385,3 +385,22 @@ def test_admin_adds_seats_and_rejects_non_positive_integers(
     )
     assert added.status_code == 200
     assert added.json()["seats_available"] == 25
+
+
+def test_search_events_by_q_matches_name_or_venue(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    _seed_event(
+        client, admin_headers, event_code="Q1", name="Acoustic Night", venue="Small Club"
+    )
+    _seed_event(
+        client, admin_headers, event_code="Q2", name="Tech Expo", venue="Acoustic Arena"
+    )
+    _seed_event(
+        client, admin_headers, event_code="Q3", name="Derby Match", venue="North Park"
+    )
+
+    resp = client.get("/api/events", params={"q": "acoustic"})
+    assert resp.status_code == 200
+    assert [item["event_code"] for item in resp.json()] == ["Q1", "Q2"]
