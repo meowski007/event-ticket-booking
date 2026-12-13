@@ -240,3 +240,37 @@ def test_concurrent_bookings_for_last_seats_never_oversell(test_engine: Engine) 
             cleanup_db.execute(delete(Event).where(Event.id == event_id))
             cleanup_db.execute(delete(User).where(User.id == user_id))
             cleanup_db.commit()
+
+
+def test_list_my_bookings_returns_only_caller_bookings(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    event = _create_event(client, admin_headers, event_code="MINE-1", seats_available=20)
+    mine = client.post(
+        "/api/bookings",
+        json={"event_id": event["id"], "tickets": 2},
+        headers=customer_headers,
+    ).json()
+
+    client.post(
+        "/api/auth/register",
+        json={"email": "other@example.com", "name": "Other", "password": "secret-password"},
+    )
+    other_token = client.post(
+        "/api/auth/login",
+        json={"email": "other@example.com", "password": "secret-password"},
+    ).json()["access_token"]
+    client.post(
+        "/api/bookings",
+        json={"event_id": event["id"], "tickets": 3},
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+
+    resp = client.get("/api/bookings/me", headers=customer_headers)
+    assert resp.status_code == 200
+    items = resp.json()
+    assert [item["id"] for item in items] == [mine["id"]]
+    assert items[0]["event_code"] == "MINE-1"
+    assert items[0]["tickets"] == 2
