@@ -182,3 +182,15 @@ def test_search_events_by_partial_name(
     resp = client.get("/api/events", params={"name": "jazz"})
     assert resp.status_code == 200
     assert [item["event_code"] for item in resp.json()] == ["JAZZ-1"]
+
+
+def test_search_events_by_partial_venue(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    _seed_event(client, admin_headers, event_code="V1", name="Show A", venue="Blue Note Hall")
+    _seed_event(client, admin_headers, event_code="V2", name="Show B", venue="City Stadium")
+
+    resp = client.get("/api/events", params={"venue": "note"})
+    assert resp.status_code == 200
+    assert [item["event_code"] for item in resp.json()] == ["V1"]
