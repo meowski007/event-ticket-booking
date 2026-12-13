@@ -118,3 +118,23 @@ def list_my_bookings(
         .order_by(Booking.booked_at.desc(), Booking.id.desc())
     )
     return [BookingResponse.from_booking(item) for item in db.scalars(stmt).all()]
+
+
+@bookings_router.post("/{booking_id}/cancel", response_model=BookingResponse)
+def cancel_booking(
+    booking_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> BookingResponse:
+    booking = db.scalar(
+        select(Booking).options(selectinload(Booking.event)).where(Booking.id == booking_id)
+    )
+    if booking is None:
+        raise AppError(404, "booking_not_found", f"Booking {booking_id} not found")
+    if booking.user_id != current_user.id:
+        raise AppError(403, "forbidden", "Only the booking owner can cancel this booking")
+
+    booking.status = "cancelled"
+    db.commit()
+    db.refresh(booking)
+    return BookingResponse.from_booking(booking)
