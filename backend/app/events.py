@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
-from sqlalchemy import DateTime, Integer, Numeric, String, select
+from sqlalchemy import DateTime, Integer, Numeric, String, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -61,6 +61,10 @@ class EventResponse(BaseModel):
     starts_at: datetime
     ticket_price: Decimal
     seats_available: int
+
+
+class AddSeatsRequest(BaseModel):
+    seats: StrictInt = Field(ge=1)
 
 
 events_router = APIRouter(prefix="/api/events", tags=["events"])
@@ -135,6 +139,27 @@ def delete_event(
         raise AppError(404, "event_not_found", f"Event {event_id} not found")
     db.delete(event)
     db.commit()
+
+
+@events_router.post("/{event_id}/add-seats", response_model=EventResponse)
+def add_seats(
+    event_id: int,
+    payload: AddSeatsRequest,
+    db: Annotated[Session, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_admin)],
+) -> Event:
+    stmt = (
+        update(Event)
+        .where(Event.id == event_id)
+        .values(seats_available=Event.seats_available + payload.seats)
+        .returning(Event)
+    )
+    updated = db.scalar(stmt)
+    if updated is None:
+        raise AppError(404, "event_not_found", f"Event {event_id} not found")
+    db.commit()
+    db.refresh(updated)
+    return updated
 
 
 def _as_utc(value: datetime) -> datetime:
