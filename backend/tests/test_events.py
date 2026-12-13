@@ -1,0 +1,38 @@
+from decimal import Decimal
+
+from fastapi.testclient import TestClient
+
+
+def test_admin_creates_event_and_non_admin_gets_403(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    payload = {
+        "event_code": "JAZZ-101",
+        "name": "Midnight Jazz Quartet",
+        "venue": "Blue Note Hall",
+        "category": "concert",
+        "starts_at": "2026-12-20T20:00:00Z",
+        "ticket_price": "49.50",
+        "seats_available": 120,
+    }
+
+    created = client.post("/api/events", json=payload, headers=admin_headers)
+    assert created.status_code == 201
+    body = created.json()
+    assert isinstance(body["id"], int)
+    assert body["event_code"] == "JAZZ-101"
+    assert body["name"] == "Midnight Jazz Quartet"
+    assert body["venue"] == "Blue Note Hall"
+    assert body["category"] == "concert"
+    assert Decimal(str(body["ticket_price"])) == Decimal("49.50")
+    assert body["seats_available"] == 120
+
+    forbidden = client.post(
+        "/api/events",
+        json={**payload, "event_code": "JAZZ-102"},
+        headers=customer_headers,
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json()["error"]["code"] == "forbidden"
