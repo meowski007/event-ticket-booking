@@ -4,8 +4,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, update
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, select, update
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship, selectinload
 
 from app.auth import User, get_current_user
 from app.clock import Clock, get_clock
@@ -25,6 +25,8 @@ class Booking(Base):
     booked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(20), default="confirmed")
 
+    event: Mapped[Event] = relationship()
+
 
 class BookingCreate(BaseModel):
     event_id: StrictInt = Field(ge=1)
@@ -37,10 +39,30 @@ class BookingResponse(BaseModel):
     id: int
     user_id: int
     event_id: int
+    event_code: str
+    event_name: str
+    venue: str
+    event_starts_at: datetime
     tickets: int
     total_price: Decimal
     booked_at: datetime
     status: str
+
+    @classmethod
+    def from_booking(cls, booking: Booking) -> "BookingResponse":
+        return cls(
+            id=booking.id,
+            user_id=booking.user_id,
+            event_id=booking.event_id,
+            event_code=booking.event.event_code,
+            event_name=booking.event.name,
+            venue=booking.event.venue,
+            event_starts_at=booking.event.starts_at,
+            tickets=booking.tickets,
+            total_price=booking.total_price,
+            booked_at=booking.booked_at,
+            status=booking.status,
+        )
 
 
 bookings_router = APIRouter(prefix="/api/bookings", tags=["bookings"])
@@ -81,4 +103,18 @@ def create_booking(
     db.add(booking)
     db.commit()
     db.refresh(booking)
-    return booking
+    return BookingResponse.from_booking(booking)
+
+
+@bookings_router.get("/me", response_model=list[BookingResponse])
+def list_my_bookings(
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> list[BookingResponse]:
+    stmt = (
+        select(Booking)
+        .options(selectinload(Booking.event))
+        .where(Booking.user_id == current_user.id)
+        .order_by(Booking.booked_at.desc(), Booking.id.desc())
+    )
+    return [BookingResponse.from_booking(item) for item in db.scalars(stmt).all()]
