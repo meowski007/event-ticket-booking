@@ -128,7 +128,11 @@ def update_event(
 def list_events(
     db: Annotated[Session, Depends(get_db)],
     clock: Annotated[Clock, Depends(get_clock)],
+    name: str | None = None,
 ) -> list[Event]:
     now = clock()
-    stmt = select(Event).where(Event.starts_at > now).order_by(Event.starts_at.asc())
+    stmt = select(Event).where(Event.starts_at > now)
+    if name and name.strip():
+        stmt = stmt.where(Event.name.ilike(f"%{name.strip()}%"))
+    stmt = stmt.order_by(Event.starts_at.asc())
     return list(db.scalars(stmt).all())
