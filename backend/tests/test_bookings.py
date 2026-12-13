@@ -96,3 +96,25 @@ def test_booking_more_seats_than_available_is_rejected_and_seats_unchanged(
     events_now = client.get("/api/events").json()
     current = next(item for item in events_now if item["id"] == event["id"])
     assert current["seats_available"] == 4
+
+
+def test_booking_already_started_event_is_rejected(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    past_event = _create_event(
+        client,
+        admin_headers,
+        event_code="PAST-EVT",
+        starts_at="2026-12-15T11:30:00Z",
+        seats_available=10,
+    )
+
+    rejected = client.post(
+        "/api/bookings",
+        json={"event_id": past_event["id"], "tickets": 1},
+        headers=customer_headers,
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] == "event_started"
