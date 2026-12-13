@@ -141,3 +141,44 @@ def test_list_events_returns_only_upcoming_ordered_by_starts_at(
     assert listing.status_code == 200
     codes = [item["event_code"] for item in listing.json()]
     assert codes == ["SOON-1", "LATE-1"]
+
+
+def _seed_event(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    *,
+    event_code: str,
+    name: str,
+    venue: str = "Main Hall",
+    category: str = "concert",
+    starts_at: str = "2026-12-20T20:00:00Z",
+    ticket_price: str = "50.00",
+    seats_available: int = 100,
+) -> dict:
+    resp = client.post(
+        "/api/events",
+        json={
+            "event_code": event_code,
+            "name": name,
+            "venue": venue,
+            "category": category,
+            "starts_at": starts_at,
+            "ticket_price": ticket_price,
+            "seats_available": seats_available,
+        },
+        headers=admin_headers,
+    )
+    assert resp.status_code == 201
+    return resp.json()
+
+
+def test_search_events_by_partial_name(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    _seed_event(client, admin_headers, event_code="JAZZ-1", name="Midnight Jazz")
+    _seed_event(client, admin_headers, event_code="ROCK-1", name="Arena Rock")
+
+    resp = client.get("/api/events", params={"name": "jazz"})
+    assert resp.status_code == 200
+    assert [item["event_code"] for item in resp.json()] == ["JAZZ-1"]
