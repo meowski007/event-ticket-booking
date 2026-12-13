@@ -36,3 +36,29 @@ def test_admin_creates_event_and_non_admin_gets_403(
     )
     assert forbidden.status_code == 403
     assert forbidden.json()["error"]["code"] == "forbidden"
+
+
+def test_duplicate_event_code_on_create_gives_409(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    payload = {
+        "event_code": "CONF-2026",
+        "name": "Systems Summit",
+        "venue": "Main Hall",
+        "category": "conference",
+        "starts_at": "2026-12-22T09:00:00Z",
+        "ticket_price": "199.00",
+        "seats_available": 200,
+    }
+    first = client.post("/api/events", json=payload, headers=admin_headers)
+    assert first.status_code == 201
+
+    duplicate = client.post(
+        "/api/events",
+        json={**payload, "name": "Other Event"},
+        headers=admin_headers,
+    )
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"]["code"] == "duplicate_event_code"
+    assert "CONF-2026" in duplicate.json()["error"]["message"]
