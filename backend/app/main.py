@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app.auth import auth_router
 from app.config import settings
 from app.database import Base, engine
+from app.events import events_router
 from app.main_errors import AppError, error_response
 
 
@@ -52,6 +53,7 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     application.include_router(auth_router)
+    application.include_router(events_router)
 
     return application
 

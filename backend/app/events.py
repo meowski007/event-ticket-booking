@@ -1,0 +1,84 @@
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from sqlalchemy import DateTime, Integer, Numeric, String
+from sqlalchemy.orm import Mapped, Session, mapped_column
+
+from app.auth import User, require_admin
+from app.database import Base, get_db
+
+EventCategory = Literal["concert", "conference", "sports", "theatre"]
+
+
+class Event(Base):
+    __tablename__ = "events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_code: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    venue: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(32))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ticket_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    seats_available: Mapped[int] = mapped_column(Integer)
+
+
+def normalize_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        raise ValueError("Datetime must include timezone")
+    return value.astimezone(UTC)
+
+
+class EventCreate(BaseModel):
+    event_code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=200)
+    venue: str = Field(min_length=1, max_length=200)
+    category: EventCategory
+    starts_at: datetime
+    ticket_price: Decimal = Field(ge=Decimal("0.00"), max_digits=10, decimal_places=2)
+    seats_available: StrictInt = Field(ge=0)
+
+    @field_validator("starts_at")
+    @classmethod
+    def ensure_utc(cls, value: datetime) -> datetime:
+        return normalize_utc(value)
+
+
+class EventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_code: str
+    name: str
+    venue: str
+    category: EventCategory
+    starts_at: datetime
+    ticket_price: Decimal
+    seats_available: int
+
+
+events_router = APIRouter(prefix="/api/events", tags=["events"])
+
+
+@events_router.post("", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
+def create_event(
+    payload: EventCreate,
+    db: Annotated[Session, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_admin)],
+) -> Event:
+    event = Event(
+        event_code=payload.event_code.strip(),
+        name=payload.name.strip(),
+        venue=payload.venue.strip(),
+        category=payload.category,
+        starts_at=payload.starts_at,
+        ticket_price=payload.ticket_price,
+        seats_available=payload.seats_available,
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    return event

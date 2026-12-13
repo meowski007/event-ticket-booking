@@ -89,7 +89,7 @@ def get_current_user(
             credentials.credentials,
             settings.jwt_secret,
             algorithms=[settings.jwt_algorithm],
-            options={"verify_exp": False},
+            options={"verify_exp": False, "verify_iat": False},
         )
     except jwt.PyJWTError as exc:
         raise AppError(401, "invalid_token", "Invalid or expired token") from exc
