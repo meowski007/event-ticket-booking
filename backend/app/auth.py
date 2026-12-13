@@ -109,6 +109,12 @@ def get_current_user(
     return user
 
 
+def require_admin(current_user: Annotated[User, Depends(get_current_user)]) -> User:
+    if current_user.role != "admin":
+        raise AppError(403, "forbidden", "Admin access required")
+    return current_user
+
+
 @auth_router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(
     payload: RegisterRequest,

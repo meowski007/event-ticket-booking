@@ -1,3 +1,5 @@
+from typing import Annotated
+
 import jwt
 from fastapi import Depends
 from fastapi.testclient import TestClient
@@ -108,7 +110,9 @@ def test_admin_guard_rejects_non_admin_with_403(db_session: Session) -> None:
     local_app.dependency_overrides[get_db] = lambda: db_session
 
     @local_app.get("/_test-admin")
-    def _admin_only(_admin: auth_module.User = Depends(require_admin)) -> dict[str, bool]:
+    def _admin_only(
+        _admin: Annotated[auth_module.User, Depends(require_admin)],
+    ) -> dict[str, bool]:
         return {"ok": True}
 
     customer = auth_module.User(
