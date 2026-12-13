@@ -345,3 +345,43 @@ def test_admin_deletes_event_and_returns_404_when_missing(
 
     listing = client.get("/api/events")
     assert all(item["id"] != created["id"] for item in listing.json())
+
+
+def test_admin_adds_seats_and_rejects_non_positive_integers(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    created = _seed_event(
+        client, admin_headers, event_code="SEAT-1", name="Seat Test", seats_available=10
+    )
+
+    forbidden = client.post(
+        f"/api/events/{created['id']}/add-seats",
+        json={"seats": 5},
+        headers=customer_headers,
+    )
+    assert forbidden.status_code == 403
+
+    missing = client.post(
+        "/api/events/999999/add-seats",
+        json={"seats": 5},
+        headers=admin_headers,
+    )
+    assert missing.status_code == 404
+
+    for bad_payload in [{"seats": 0}, {"seats": -3}, {"seats": 2.5}, {"seats": "4"}, {}]:
+        bad = client.post(
+            f"/api/events/{created['id']}/add-seats",
+            json=bad_payload,
+            headers=admin_headers,
+        )
+        assert bad.status_code == 422
+
+    added = client.post(
+        f"/api/events/{created['id']}/add-seats",
+        json={"seats": 15},
+        headers=admin_headers,
+    )
+    assert added.status_code == 200
+    assert added.json()["seats_available"] == 25
