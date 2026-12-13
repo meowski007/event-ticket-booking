@@ -65,6 +65,28 @@ class EventResponse(BaseModel):
 events_router = APIRouter(prefix="/api/events", tags=["events"])
 
 
+def _apply_payload(event: Event, payload: EventPayload) -> str:
+    code = payload.event_code.strip()
+    event.event_code = code
+    event.name = payload.name.strip()
+    event.venue = payload.venue.strip()
+    event.category = payload.category
+    event.starts_at = payload.starts_at
+    event.ticket_price = payload.ticket_price
+    event.seats_available = payload.seats_available
+    return code
+
+
+def _commit_unique_code(db: Session, event: Event, code: str) -> Event:
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppError(409, "duplicate_event_code", f"Event code '{code}' already exists") from exc
+    db.refresh(event)
+    return event
+
+
 @events_router.post("", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
 def create_event(
     payload: EventPayload,
@@ -75,23 +97,10 @@ def create_event(
     if db.scalar(select(Event).where(Event.event_code == code)) is not None:
         raise AppError(409, "duplicate_event_code", f"Event code '{code}' already exists")
 
-    event = Event(
-        event_code=code,
-        name=payload.name.strip(),
-        venue=payload.venue.strip(),
-        category=payload.category,
-        starts_at=payload.starts_at,
-        ticket_price=payload.ticket_price,
-        seats_available=payload.seats_available,
-    )
+    event = Event()
+    _apply_payload(event, payload)
     db.add(event)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise AppError(409, "duplicate_event_code", f"Event code '{code}' already exists") from exc
-    db.refresh(event)
-    return event
+    return _commit_unique_code(db, event, code)
 
 
 @events_router.put("/{event_id}", response_model=EventResponse)
@@ -110,17 +119,5 @@ def update_event(
     if conflict is not None:
         raise AppError(409, "duplicate_event_code", f"Event code '{code}' already exists")
 
-    event.event_code = code
-    event.name = payload.name.strip()
-    event.venue = payload.venue.strip()
-    event.category = payload.category
-    event.starts_at = payload.starts_at
-    event.ticket_price = payload.ticket_price
-    event.seats_available = payload.seats_available
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise AppError(409, "duplicate_event_code", f"Event code '{code}' already exists") from exc
-    db.refresh(event)
-    return event
+    _apply_payload(event, payload)
+    return _commit_unique_code(db, event, code)
