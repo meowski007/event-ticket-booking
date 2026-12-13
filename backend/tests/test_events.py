@@ -241,3 +241,54 @@ def test_search_events_by_price_range(
     resp = client.get("/api/events", params={"min_price": "20.00", "max_price": "60.00"})
     assert resp.status_code == 200
     assert [item["event_code"] for item in resp.json()] == ["P2"]
+
+
+def test_search_events_combines_all_filters(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    _seed_event(
+        client,
+        admin_headers,
+        event_code="MATCH",
+        name="Winter Jazz Gala",
+        venue="Symphony Hall",
+        category="concert",
+        starts_at="2026-12-21T19:00:00Z",
+        ticket_price="75.00",
+    )
+    _seed_event(
+        client,
+        admin_headers,
+        event_code="WRONG-CAT",
+        name="Winter Jazz Talk",
+        venue="Symphony Hall",
+        category="conference",
+        starts_at="2026-12-21T19:00:00Z",
+        ticket_price="75.00",
+    )
+    _seed_event(
+        client,
+        admin_headers,
+        event_code="WRONG-PRICE",
+        name="Winter Jazz VIP",
+        venue="Symphony Hall",
+        category="concert",
+        starts_at="2026-12-21T19:00:00Z",
+        ticket_price="250.00",
+    )
+
+    resp = client.get(
+        "/api/events",
+        params={
+            "name": "jazz",
+            "venue": "symphony",
+            "category": "concert",
+            "starts_from": "2026-12-20T00:00:00Z",
+            "starts_to": "2026-12-22T00:00:00Z",
+            "min_price": "50.00",
+            "max_price": "100.00",
+        },
+    )
+    assert resp.status_code == 200
+    assert [item["event_code"] for item in resp.json()] == ["MATCH"]
