@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -75,5 +76,39 @@ describe('Events list', () => {
     render(<App />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Database unavailable')
+  })
+
+  it('submits text, category, date range, and price range filters to the API', async () => {
+    const requestedUrls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        requestedUrls.push(String(input))
+        return jsonResponse([])
+      }),
+    )
+
+    render(<App />)
+    await screen.findByText(/no upcoming events/i)
+
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText(/search/i), 'jazz')
+    await user.selectOptions(screen.getByLabelText(/category/i), 'concert')
+    await user.type(screen.getByLabelText(/from date/i), '2026-12-18')
+    await user.type(screen.getByLabelText(/to date/i), '2026-12-25')
+    await user.type(screen.getByLabelText(/min price/i), '20')
+    await user.type(screen.getByLabelText(/max price/i), '80')
+    await user.click(screen.getByRole('button', { name: /apply filters/i }))
+
+    const lastUrl = requestedUrls[requestedUrls.length - 1]
+    expect(lastUrl).toContain('q=jazz')
+    expect(lastUrl).toContain('category=concert')
+    expect(lastUrl).toContain('starts_from=2026-12-18T00%3A00%3A00Z')
+    expect(lastUrl).toContain('starts_to=2026-12-25T23%3A59%3A59Z')
+    expect(lastUrl).toContain('min_price=20')
+    expect(lastUrl).toContain('max_price=80')
+
+    await user.click(screen.getByRole('button', { name: /clear/i }))
+    expect(requestedUrls[requestedUrls.length - 1]).toMatch(/\/api\/events$/)
   })
 })
