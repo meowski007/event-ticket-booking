@@ -310,3 +310,29 @@ def test_only_booking_owner_can_cancel(
     cancelled = client.post(f"/api/bookings/{booking['id']}/cancel", headers=customer_headers)
     assert cancelled.status_code == 200
     assert cancelled.json()["status"] == "cancelled"
+
+
+def test_cannot_cancel_booking_after_event_starts(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    event = _create_event(
+        client,
+        admin_headers,
+        event_code="LATE-CXL",
+        starts_at="2026-12-15T12:30:00Z",
+        seats_available=10,
+    )
+    booking = client.post(
+        "/api/bookings",
+        json={"event_id": event["id"], "tickets": 2},
+        headers=customer_headers,
+    ).json()
+
+    after_start = datetime(2026, 12, 15, 12, 30, tzinfo=UTC)
+    client.app.dependency_overrides[get_clock] = lambda: (lambda: after_start)
+
+    rejected = client.post(f"/api/bookings/{booking['id']}/cancel", headers=customer_headers)
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] == "event_started"
