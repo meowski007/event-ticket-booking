@@ -1,6 +1,9 @@
+import jwt
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+from app.config import settings
 
 
 def test_register_creates_user_hashes_password_and_rejects_duplicate_email(
@@ -32,3 +35,36 @@ def test_register_creates_user_hashes_password_and_rejects_duplicate_email(
     duplicate = client.post("/api/auth/register", json=payload)
     assert duplicate.status_code == 409
     assert duplicate.json()["error"]["code"] == "email_already_registered"
+
+
+def test_login_returns_jwt_and_rejects_bad_credentials_ambiguously(
+    client: TestClient,
+) -> None:
+    client.post(
+        "/api/auth/register",
+        json={"email": "bob@example.com", "name": "Bob", "password": "secret-password"},
+    )
+
+    ok = client.post(
+        "/api/auth/login",
+        json={"email": "bob@example.com", "password": "secret-password"},
+    )
+    assert ok.status_code == 200
+    data = ok.json()
+    assert data["token_type"] == "bearer"
+    claims = jwt.decode(data["access_token"], settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+    assert claims["role"] == "customer"
+    assert claims["sub"]
+
+    wrong_pw = client.post(
+        "/api/auth/login",
+        json={"email": "bob@example.com", "password": "wrong-password"},
+    )
+    unknown_email = client.post(
+        "/api/auth/login",
+        json={"email": "nobody@example.com", "password": "wrong-password"},
+    )
+    assert wrong_pw.status_code == 401
+    assert unknown_email.status_code == 401
+    assert wrong_pw.json() == unknown_email.json()
+    assert wrong_pw.json()["error"]["code"] == "invalid_credentials"
