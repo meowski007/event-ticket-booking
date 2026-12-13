@@ -212,9 +212,15 @@ def test_search_events_by_date_range(
     client: TestClient,
     admin_headers: dict[str, str],
 ) -> None:
-    _seed_event(client, admin_headers, event_code="D1", name="Early", starts_at="2026-12-16T10:00:00Z")
-    _seed_event(client, admin_headers, event_code="D2", name="Mid", starts_at="2026-12-20T10:00:00Z")
-    _seed_event(client, admin_headers, event_code="D3", name="Late", starts_at="2026-12-28T10:00:00Z")
+    _seed_event(
+        client, admin_headers, event_code="D1", name="Early", starts_at="2026-12-16T10:00:00Z"
+    )
+    _seed_event(
+        client, admin_headers, event_code="D2", name="Mid", starts_at="2026-12-20T10:00:00Z"
+    )
+    _seed_event(
+        client, admin_headers, event_code="D3", name="Late", starts_at="2026-12-28T10:00:00Z"
+    )
 
     resp = client.get(
         "/api/events",

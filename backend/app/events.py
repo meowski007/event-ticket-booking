@@ -124,6 +124,10 @@ def update_event(
     return _commit_unique_code(db, event, code)
 
 
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 @events_router.get("", response_model=list[EventResponse])
 def list_events(
     db: Annotated[Session, Depends(get_db)],
@@ -131,6 +135,8 @@ def list_events(
     name: str | None = None,
     venue: str | None = None,
     category: EventCategory | None = None,
+    starts_from: datetime | None = None,
+    starts_to: datetime | None = None,
 ) -> list[Event]:
     now = clock()
     stmt = select(Event).where(Event.starts_at > now)
@@ -140,5 +146,9 @@ def list_events(
         stmt = stmt.where(Event.venue.ilike(f"%{venue.strip()}%"))
     if category is not None:
         stmt = stmt.where(Event.category == category)
+    if starts_from is not None:
+        stmt = stmt.where(Event.starts_at >= _as_utc(starts_from))
+    if starts_to is not None:
+        stmt = stmt.where(Event.starts_at <= _as_utc(starts_to))
     stmt = stmt.order_by(Event.starts_at.asc())
     return list(db.scalars(stmt).all())
