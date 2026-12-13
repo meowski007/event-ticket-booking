@@ -111,4 +111,88 @@ describe('Events list', () => {
     await user.click(screen.getByRole('button', { name: /clear/i }))
     expect(requestedUrls[requestedUrls.length - 1]).toMatch(/\/api\/events$/)
   })
+
+  it('steps ticket quantity, books tickets, and disables Book with reason when sold out or started', async () => {
+    localStorage.setItem('boxoffice_token', 'jwt-token')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.endsWith('/api/auth/me')) {
+          return jsonResponse({ id: 1, email: 'maya@example.com', name: 'Maya', role: 'customer' })
+        }
+        if (url.endsWith('/api/events')) {
+          return jsonResponse([
+            {
+              id: 1,
+              event_code: 'OPEN-1',
+              name: 'Open Show',
+              venue: 'Hall A',
+              category: 'concert',
+              starts_at: '2099-12-20T20:00:00Z',
+              ticket_price: '30.00',
+              seats_available: 5,
+            },
+            {
+              id: 2,
+              event_code: 'ZERO-1',
+              name: 'Full Show',
+              venue: 'Hall B',
+              category: 'theatre',
+              starts_at: '2099-12-21T20:00:00Z',
+              ticket_price: '40.00',
+              seats_available: 0,
+            },
+            {
+              id: 3,
+              event_code: 'PAST-1',
+              name: 'Started Show',
+              venue: 'Hall C',
+              category: 'sports',
+              starts_at: '2020-01-01T10:00:00Z',
+              ticket_price: '25.00',
+              seats_available: 12,
+            },
+          ])
+        }
+        if (url.endsWith('/api/bookings') && init?.method === 'POST') {
+          expect(JSON.parse(String(init.body))).toEqual({ event_id: 1, tickets: 2 })
+          return jsonResponse(
+            {
+              id: 99,
+              user_id: 1,
+              event_id: 1,
+              event_code: 'OPEN-1',
+              event_name: 'Open Show',
+              venue: 'Hall A',
+              event_starts_at: '2099-12-20T20:00:00Z',
+              tickets: 2,
+              total_price: '60.00',
+              booked_at: '2026-12-13T12:00:00Z',
+              status: 'confirmed',
+            },
+            201,
+          )
+        }
+        return jsonResponse({}, 404)
+      }),
+    )
+
+    render(<App />)
+
+    await screen.findByText('Open Show')
+    const bookButtons = screen.getAllByRole('button', { name: /^book$/i })
+    expect(bookButtons[0]).toBeEnabled()
+    expect(bookButtons[1]).toBeDisabled()
+    expect(bookButtons[2]).toBeDisabled()
+    expect(screen.getByText(/unavailable: sold out/i)).toBeInTheDocument()
+    expect(screen.getByText(/unavailable: event started/i)).toBeInTheDocument()
+
+    const user = userEvent.setup()
+    await user.click(screen.getAllByRole('button', { name: /increase tickets/i })[0])
+    await user.click(bookButtons[0])
+
+    expect(await screen.findByText(/booked 2 tickets/i)).toBeInTheDocument()
+    expect(screen.getByText(/3 seats left/i)).toBeInTheDocument()
+  })
 })
