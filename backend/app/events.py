@@ -4,11 +4,13 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
-from sqlalchemy import DateTime, Integer, Numeric, String
+from sqlalchemy import DateTime, Integer, Numeric, String, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.auth import User, require_admin
 from app.database import Base, get_db
+from app.main_errors import AppError
 
 EventCategory = Literal["concert", "conference", "sports", "theatre"]
 
@@ -69,8 +71,12 @@ def create_event(
     db: Annotated[Session, Depends(get_db)],
     _admin: Annotated[User, Depends(require_admin)],
 ) -> Event:
+    code = payload.event_code.strip()
+    if db.scalar(select(Event).where(Event.event_code == code)) is not None:
+        raise AppError(409, "duplicate_event_code", f"Event code '{code}' already exists")
+
     event = Event(
-        event_code=payload.event_code.strip(),
+        event_code=code,
         name=payload.name.strip(),
         venue=payload.venue.strip(),
         category=payload.category,
@@ -79,6 +85,10 @@ def create_event(
         seats_available=payload.seats_available,
     )
     db.add(event)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppError(409, "duplicate_event_code", f"Event code '{code}' already exists") from exc
     db.refresh(event)
     return event
