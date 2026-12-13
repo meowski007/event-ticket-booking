@@ -125,6 +125,7 @@ def cancel_booking(
     booking_id: int,
     db: Annotated[Session, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
+    clock: Annotated[Clock, Depends(get_clock)],
 ) -> BookingResponse:
     booking = db.scalar(
         select(Booking).options(selectinload(Booking.event)).where(Booking.id == booking_id)
@@ -133,6 +134,8 @@ def cancel_booking(
         raise AppError(404, "booking_not_found", f"Booking {booking_id} not found")
     if booking.user_id != current_user.id:
         raise AppError(403, "forbidden", "Only the booking owner can cancel this booking")
+    if booking.event.starts_at <= clock():
+        raise AppError(409, "event_started", "Cannot cancel after the event has started")
 
     booking.status = "cancelled"
     db.commit()
