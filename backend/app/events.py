@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.auth import User, require_admin
+from app.clock import Clock, get_clock
 from app.database import Base, get_db
 from app.main_errors import AppError
 
@@ -121,3 +122,13 @@ def update_event(
 
     _apply_payload(event, payload)
     return _commit_unique_code(db, event, code)
+
+
+@events_router.get("", response_model=list[EventResponse])
+def list_events(
+    db: Annotated[Session, Depends(get_db)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> list[Event]:
+    now = clock()
+    stmt = select(Event).where(Event.starts_at > now).order_by(Event.starts_at.asc())
+    return list(db.scalars(stmt).all())
