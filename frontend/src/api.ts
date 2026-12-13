@@ -130,3 +130,24 @@ export async function fetchEvents(filters: EventFilters = {}): Promise<EventItem
   const query = params.toString()
   return apiRequest<EventItem[]>(query ? `/api/events?${query}` : '/api/events')
 }
+
+export interface BookingItem {
+  id: number
+  user_id: number
+  event_id: number
+  event_code: string
+  event_name: string
+  venue: string
+  event_starts_at: string
+  tickets: number
+  total_price: string
+  booked_at: string
+  status: 'confirmed' | 'cancelled'
+}
+
+export async function createBooking(eventId: number, tickets: number): Promise<BookingItem> {
+  return apiRequest<BookingItem>('/api/bookings', {
+    method: 'POST',
+    body: JSON.stringify({ event_id: eventId, tickets }),
+  })
+}

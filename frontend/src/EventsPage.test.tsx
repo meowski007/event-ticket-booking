@@ -54,7 +54,7 @@ describe('Events list', () => {
     expect(screen.getByText('$45.00')).toBeInTheDocument()
     expect(screen.getByText(/84 seats left/i)).toBeInTheDocument()
     expect(screen.getByText('String Quartet in D')).toBeInTheDocument()
-    expect(screen.getByText(/sold out/i)).toBeInTheDocument()
+    expect(screen.getByText(/^sold out$/i)).toBeInTheDocument()
   })
 
   it('shows empty state when no events are returned', async () => {

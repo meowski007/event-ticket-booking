@@ -1,5 +1,14 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
-import { ApiError, EventFilters, EventItem, fetchEvents } from './api'
+import { useNavigate } from 'react-router-dom'
+import {
+  ApiError,
+  BookingItem,
+  createBooking,
+  EventFilters,
+  EventItem,
+  fetchEvents,
+  User,
+} from './api'
 
 const EMPTY_FILTERS: EventFilters = {
   q: '',
@@ -30,12 +39,22 @@ function formatMoney(raw: string): string {
   return Number.isFinite(numeric) ? `$${numeric.toFixed(2)}` : `$${raw}`
 }
 
-export function EventsPage() {
+interface EventsPageProps {
+  user: User | null
+}
+
+export function EventsPage({ user }: EventsPageProps) {
+  const navigate = useNavigate()
   const [events, setEvents] = useState<EventItem[]>([])
   const [filters, setFilters] = useState<EventFilters>(EMPTY_FILTERS)
   const [appliedFilters, setAppliedFilters] = useState<EventFilters>(EMPTY_FILTERS)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [quantities, setQuantities] = useState<Record<number, number>>({})
+  const [bookingEventId, setBookingEventId] = useState<number | null>(null)
+  const [bookingFeedback, setBookingFeedback] = useState<
+    Record<number, { ok: boolean; text: string }>
+  >({})
 
   const loadEvents = useCallback(async (activeFilters: EventFilters) => {
     setLoading(true)
@@ -62,6 +81,63 @@ export function EventsPage() {
   function handleClear() {
     setFilters(EMPTY_FILTERS)
     setAppliedFilters(EMPTY_FILTERS)
+  }
+
+  function getQuantity(eventItem: EventItem): number {
+    const current = quantities[eventItem.id] ?? 1
+    return Math.min(Math.max(1, current), Math.max(1, eventItem.seats_available))
+  }
+
+  function stepQuantity(eventItem: EventItem, delta: number) {
+    const next = Math.min(
+      Math.max(1, getQuantity(eventItem) + delta),
+      Math.max(1, eventItem.seats_available),
+    )
+    setQuantities((prev) => ({ ...prev, [eventItem.id]: next }))
+  }
+
+  async function handleBook(eventItem: EventItem) {
+    if (!user) {
+      navigate('/login')
+      return
+    }
+    const tickets = getQuantity(eventItem)
+    setBookingEventId(eventItem.id)
+    setBookingFeedback((prev) => {
+      const copy = { ...prev }
+      delete copy[eventItem.id]
+      return copy
+    })
+
+    try {
+      const booking: BookingItem = await createBooking(eventItem.id, tickets)
+      setEvents((prev) =>
+        prev.map((item) =>
+          item.id === eventItem.id
+            ? { ...item, seats_available: Math.max(0, item.seats_available - tickets) }
+            : item,
+        ),
+      )
+      setQuantities((prev) => ({ ...prev, [eventItem.id]: 1 }))
+      const label = tickets === 1 ? 'ticket' : 'tickets'
+      setBookingFeedback((prev) => ({
+        ...prev,
+        [eventItem.id]: {
+          ok: true,
+          text: `Booked ${booking.tickets} ${label} — ${formatMoney(booking.total_price)}`,
+        },
+      }))
+    } catch (err) {
+      setBookingFeedback((prev) => ({
+        ...prev,
+        [eventItem.id]: {
+          ok: false,
+          text: err instanceof ApiError ? err.message : 'Booking failed.',
+        },
+      }))
+    } finally {
+      setBookingEventId(null)
+    }
   }
 
   const hasActiveFilters = Object.values(appliedFilters).some((value) => Boolean(value?.trim()))
@@ -237,11 +313,20 @@ export function EventsPage() {
           {events.map((event) => {
             const { date, time } = formatEventDate(event.starts_at)
             const soldOut = event.seats_available <= 0
+            const started = new Date(event.starts_at).getTime() <= Date.now()
+            const disabledReason = started
+              ? 'Unavailable: event started'
+              : soldOut
+                ? 'Unavailable: sold out'
+                : null
+            const qty = getQuantity(event)
+            const feedback = bookingFeedback[event.id]
+            const isBooking = bookingEventId === event.id
 
             return (
               <article
                 key={event.id}
-                className="grid grid-cols-1 border border-[#181615] bg-[#fdfbf7] md:grid-cols-[1fr_220px]"
+                className="grid grid-cols-1 border border-[#181615] bg-[#fdfbf7] md:grid-cols-[1fr_240px]"
               >
                 <div className="flex flex-col justify-between gap-4 p-5">
                   <div>
@@ -257,31 +342,91 @@ export function EventsPage() {
                     <p className="mt-1 text-sm text-[#5c554e]">{event.venue}</p>
                   </div>
 
-                  <p
-                    className={`font-mono text-xs uppercase ${
-                      soldOut ? 'font-semibold text-[#e4572e]' : 'text-[#181615]'
-                    }`}
-                  >
-                    {soldOut ? 'Sold out' : `${event.seats_available} seats left`}
-                  </p>
+                  <div className="space-y-2">
+                    <p
+                      className={`font-mono text-xs uppercase ${
+                        soldOut ? 'font-semibold text-[#e4572e]' : 'text-[#181615]'
+                      }`}
+                    >
+                      {soldOut ? 'Sold out' : `${event.seats_available} seats left`}
+                    </p>
+
+                    {feedback && (
+                      <p
+                        role={feedback.ok ? 'status' : 'alert'}
+                        className={`border px-2.5 py-1.5 font-mono text-xs ${
+                          feedback.ok
+                            ? 'border-[#181615] bg-[#f6f2ea] text-[#181615]'
+                            : 'border-[#e4572e] bg-[#fdf1ed] text-[#a63414]'
+                        }`}
+                      >
+                        {feedback.text}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex flex-row items-center justify-between border-t border-dashed border-[#181615] bg-[#f9f6ef] p-5 md:flex-col md:items-start md:border-t-0 md:border-l">
-                  <div>
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-[#5c554e]">
-                      Date &amp; Time
-                    </p>
-                    <p className="mt-1 font-mono text-sm font-medium">{date}</p>
-                    <p className="font-mono text-xs text-[#5c554e]">{time}</p>
+                <div className="flex flex-col justify-between gap-4 border-t border-dashed border-[#181615] bg-[#f9f6ef] p-5 md:border-t-0 md:border-l">
+                  <div className="flex items-start justify-between gap-4 md:block">
+                    <div>
+                      <p className="font-mono text-[11px] uppercase tracking-wider text-[#5c554e]">
+                        Date &amp; Time
+                      </p>
+                      <p className="mt-1 font-mono text-sm font-medium">{date}</p>
+                      <p className="font-mono text-xs text-[#5c554e]">{time}</p>
+                    </div>
+
+                    <div className="text-right md:mt-3 md:text-left">
+                      <p className="font-mono text-[11px] uppercase tracking-wider text-[#5c554e]">
+                        Admission
+                      </p>
+                      <p className="mt-0.5 font-mono text-xl font-semibold text-[#181615]">
+                        {formatMoney(event.ticket_price)}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="text-right md:mt-4 md:text-left">
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-[#5c554e]">
-                      Admission
-                    </p>
-                    <p className="mt-0.5 font-mono text-xl font-semibold text-[#181615]">
-                      {formatMoney(event.ticket_price)}
-                    </p>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center border border-[#181615] bg-[#fdfbf7]">
+                        <button
+                          type="button"
+                          aria-label="Decrease tickets"
+                          disabled={Boolean(disabledReason) || qty <= 1}
+                          onClick={() => stepQuantity(event, -1)}
+                          className="cursor-pointer px-2.5 py-1 font-mono text-sm hover:bg-[#f6f2ea] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          -
+                        </button>
+                        <span className="min-w-8 border-x border-[#181615] px-2 py-1 text-center font-mono text-xs font-semibold">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Increase tickets"
+                          disabled={Boolean(disabledReason) || qty >= event.seats_available}
+                          onClick={() => stepQuantity(event, 1)}
+                          className="cursor-pointer px-2.5 py-1 font-mono text-sm hover:bg-[#f6f2ea] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          +
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={Boolean(disabledReason) || isBooking}
+                        onClick={() => void handleBook(event)}
+                        className="flex-1 cursor-pointer bg-[#e4572e] px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[#fdfbf7] hover:bg-[#c9441e] disabled:cursor-not-allowed disabled:bg-[#c7bfb2] disabled:text-[#5c554e]"
+                      >
+                        {isBooking ? 'Booking...' : 'Book'}
+                      </button>
+                    </div>
+
+                    {disabledReason && (
+                      <p className="font-mono text-[11px] uppercase text-[#a63414]">
+                        {disabledReason}
+                      </p>
+                    )}
                   </div>
                 </div>
               </article>

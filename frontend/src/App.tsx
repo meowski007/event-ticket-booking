@@ -86,7 +86,7 @@ export default function App() {
 
         <main className="mx-auto max-w-5xl px-4 py-8">
           <Routes>
-            <Route path="/" element={<EventsPage />} />
+            <Route path="/" element={<EventsPage user={user} />} />
             <Route path="/login" element={<LoginPage onAuthenticated={setUser} />} />
             <Route path="/register" element={<RegisterPage onAuthenticated={setUser} />} />
           </Routes>
