@@ -96,3 +96,20 @@ export async function registerAccount(
 export async function fetchMe(): Promise<User> {
   return apiRequest<User>('/api/auth/me')
 }
+
+export type EventCategory = 'concert' | 'conference' | 'sports' | 'theatre'
+
+export interface EventItem {
+  id: number
+  event_code: string
+  name: string
+  venue: string
+  category: EventCategory
+  starts_at: string
+  ticket_price: string
+  seats_available: number
+}
+
+export async function fetchEvents(): Promise<EventItem[]> {
+  return apiRequest<EventItem[]>('/api/events')
+}

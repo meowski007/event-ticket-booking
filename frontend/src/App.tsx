@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
 import { clearStoredToken, fetchMe, getStoredToken, User } from './api'
 import { LoginPage, RegisterPage } from './AuthPages'
+import { EventsPage } from './EventsPage'
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
@@ -85,14 +86,7 @@ export default function App() {
 
         <main className="mx-auto max-w-5xl px-4 py-8">
           <Routes>
-            <Route
-              path="/"
-              element={
-                <p className="font-mono text-sm text-[#5c554e]">
-                  Upcoming schedule will appear here.
-                </p>
-              }
-            />
+            <Route path="/" element={<EventsPage />} />
             <Route path="/login" element={<LoginPage onAuthenticated={setUser} />} />
             <Route path="/register" element={<RegisterPage onAuthenticated={setUser} />} />
           </Routes>
