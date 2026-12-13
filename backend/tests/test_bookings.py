@@ -1,9 +1,18 @@
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, delete, select
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import User, create_access_token, hash_password
 from app.bookings import Booking
+from app.clock import get_clock
+from app.database import get_db
+from app.events import Event
+from app.main import create_app
 
 
 def _create_event(
@@ -157,3 +166,77 @@ def test_booking_keeps_price_at_booking_time_after_event_price_update(
     stored = db_session.get(Booking, booking["id"])
     assert stored is not None
     assert stored.total_price == Decimal("80.00")
+
+
+def test_concurrent_bookings_for_last_seats_never_oversell(test_engine: Engine) -> None:
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+    SessionFactory = sessionmaker(bind=test_engine, autoflush=False, autocommit=False)
+
+    with SessionFactory() as setup_db:
+        user = User(
+            email="concurrent@example.com",
+            name="Concurrent Buyer",
+            password_hash=hash_password("secret-password"),
+            role="customer",
+            created_at=now,
+        )
+        event = Event(
+            event_code="RACE-1",
+            name="Sold Out Show",
+            venue="Small Room",
+            category="concert",
+            starts_at=datetime(2026, 12, 20, 20, 0, tzinfo=UTC),
+            ticket_price=Decimal("30.00"),
+            seats_available=2,
+        )
+        setup_db.add_all([user, event])
+        setup_db.commit()
+        user_id = user.id
+        event_id = event.id
+        token = create_access_token(user, now)
+
+    concurrent_app = create_app()
+
+    def override_get_db():
+        db = SessionFactory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    concurrent_app.dependency_overrides[get_db] = override_get_db
+    concurrent_app.dependency_overrides[get_clock] = lambda: (lambda: now)
+
+    barrier = threading.Barrier(2)
+
+    def attempt_book() -> int:
+        with TestClient(concurrent_app) as thread_client:
+            barrier.wait(timeout=5)
+            resp = thread_client.post(
+                "/api/bookings",
+                json={"event_id": event_id, "tickets": 2},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            return resp.status_code
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            statuses = list(pool.map(lambda _: attempt_book(), range(2)))
+
+        assert sorted(statuses) == [201, 409]
+
+        with SessionFactory() as verify_db:
+            final_event = verify_db.get(Event, event_id)
+            assert final_event is not None
+            assert final_event.seats_available == 0
+            bookings = list(
+                verify_db.scalars(select(Booking).where(Booking.event_id == event_id)).all()
+            )
+            assert len(bookings) == 1
+            assert bookings[0].tickets == 2
+    finally:
+        with SessionFactory() as cleanup_db:
+            cleanup_db.execute(delete(Booking).where(Booking.event_id == event_id))
+            cleanup_db.execute(delete(Event).where(Event.id == event_id))
+            cleanup_db.execute(delete(User).where(User.id == user_id))
+            cleanup_db.commit()
