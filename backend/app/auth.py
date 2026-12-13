@@ -1,7 +1,8 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 
 import bcrypt
+import jwt
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import DateTime, String, select
@@ -9,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.clock import Clock, get_clock
+from app.config import settings
 from app.database import Base, get_db
 from app.main_errors import AppError
 
@@ -28,6 +30,21 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
+def verify_password(password: str, password_hash: str) -> bool:
+    return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
+
+
+def create_access_token(user: User, now: datetime) -> str:
+    expires_at = now + timedelta(minutes=settings.access_token_expire_minutes)
+    payload = {
+        "sub": str(user.id),
+        "role": user.role,
+        "iat": int(now.timestamp()),
+        "exp": int(expires_at.timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
 class RegisterRequest(BaseModel):
     email: EmailStr
     name: str = Field(min_length=1, max_length=120)
@@ -41,6 +58,17 @@ class UserResponse(BaseModel):
     email: EmailStr
     name: str
     role: str
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
 
 
 auth_router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -72,3 +100,18 @@ def register(
         raise AppError(409, "email_already_registered", "Email is already registered") from exc
     db.refresh(user)
     return user
+
+
+@auth_router.post("/login", response_model=TokenResponse)
+def login(
+    payload: LoginRequest,
+    db: Annotated[Session, Depends(get_db)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> TokenResponse:
+    normalized_email = payload.email.strip().lower()
+    user = db.scalar(select(User).where(User.email == normalized_email))
+    if user is None or not verify_password(payload.password, user.password_hash):
+        raise AppError(401, "invalid_credentials", "Invalid email or password")
+
+    token = create_access_token(user, clock())
+    return TokenResponse(access_token=token, user=UserResponse.model_validate(user))

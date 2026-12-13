@@ -52,7 +52,9 @@ def test_login_returns_jwt_and_rejects_bad_credentials_ambiguously(
     assert ok.status_code == 200
     data = ok.json()
     assert data["token_type"] == "bearer"
-    claims = jwt.decode(data["access_token"], settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+    claims = jwt.decode(
+        data["access_token"], settings.jwt_secret, algorithms=[settings.jwt_algorithm]
+    )
     assert claims["role"] == "customer"
     assert claims["sub"]
 
