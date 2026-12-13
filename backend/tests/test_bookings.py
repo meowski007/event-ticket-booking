@@ -274,3 +274,39 @@ def test_list_my_bookings_returns_only_caller_bookings(
     assert [item["id"] for item in items] == [mine["id"]]
     assert items[0]["event_code"] == "MINE-1"
     assert items[0]["tickets"] == 2
+
+
+def test_only_booking_owner_can_cancel(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    event = _create_event(client, admin_headers, event_code="OWN-1", seats_available=10)
+    booking = client.post(
+        "/api/bookings",
+        json={"event_id": event["id"], "tickets": 2},
+        headers=customer_headers,
+    ).json()
+
+    client.post(
+        "/api/auth/register",
+        json={"email": "stranger@example.com", "name": "Stranger", "password": "secret-password"},
+    )
+    stranger_token = client.post(
+        "/api/auth/login",
+        json={"email": "stranger@example.com", "password": "secret-password"},
+    ).json()["access_token"]
+
+    forbidden = client.post(
+        f"/api/bookings/{booking['id']}/cancel",
+        headers={"Authorization": f"Bearer {stranger_token}"},
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json()["error"]["code"] == "forbidden"
+
+    missing = client.post("/api/bookings/999999/cancel", headers=customer_headers)
+    assert missing.status_code == 404
+
+    cancelled = client.post(f"/api/bookings/{booking['id']}/cancel", headers=customer_headers)
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
