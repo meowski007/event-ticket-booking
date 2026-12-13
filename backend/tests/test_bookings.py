@@ -370,7 +370,9 @@ def test_cancel_returns_tickets_to_seats_available(
         headers=customer_headers,
     ).json()
 
-    after_book = next(item for item in client.get("/api/events").json() if item["id"] == event["id"])
+    after_book = next(
+        item for item in client.get("/api/events").json() if item["id"] == event["id"]
+    )
     assert after_book["seats_available"] == 6
 
     cancelled = client.post(f"/api/bookings/{booking['id']}/cancel", headers=customer_headers)

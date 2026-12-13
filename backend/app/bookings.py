@@ -149,6 +149,11 @@ def cancel_booking(
     if cancelled_id is None:
         raise AppError(409, "already_cancelled", "Booking is already cancelled")
 
+    db.execute(
+        update(Event)
+        .where(Event.id == booking.event_id)
+        .values(seats_available=Event.seats_available + booking.tickets)
+    )
     db.commit()
     db.refresh(booking)
     return BookingResponse.from_booking(booking)
