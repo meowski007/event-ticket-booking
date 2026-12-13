@@ -4,6 +4,7 @@ from typing import Annotated
 import bcrypt
 import jwt
 from fastapi import APIRouter, Depends, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import DateTime, String, select
 from sqlalchemy.exc import IntegrityError
@@ -72,6 +73,40 @@ class TokenResponse(BaseModel):
 
 
 auth_router = APIRouter(prefix="/api/auth", tags=["auth"])
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    db: Annotated[Session, Depends(get_db)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> User:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise AppError(401, "unauthorized", "Authentication required")
+
+    try:
+        payload = jwt.decode(
+            credentials.credentials,
+            settings.jwt_secret,
+            algorithms=[settings.jwt_algorithm],
+            options={"verify_exp": False},
+        )
+    except jwt.PyJWTError as exc:
+        raise AppError(401, "invalid_token", "Invalid or expired token") from exc
+
+    exp = payload.get("exp")
+    if not isinstance(exp, int) or exp <= int(clock().timestamp()):
+        raise AppError(401, "invalid_token", "Invalid or expired token")
+
+    try:
+        user_id = int(payload.get("sub", ""))
+    except (TypeError, ValueError) as exc:
+        raise AppError(401, "invalid_token", "Invalid or expired token") from exc
+
+    user = db.get(User, user_id)
+    if user is None:
+        raise AppError(401, "invalid_token", "Invalid or expired token")
+    return user
 
 
 @auth_router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -115,3 +150,8 @@ def login(
 
     token = create_access_token(user, clock())
     return TokenResponse(access_token=token, user=UserResponse.model_validate(user))
+
+
+@auth_router.get("/me", response_model=UserResponse)
+def read_me(current_user: Annotated[User, Depends(get_current_user)]) -> User:
+    return current_user
