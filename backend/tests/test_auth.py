@@ -1,9 +1,14 @@
 import jwt
+from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+import app.auth as auth_module
+from app.clock import utc_now
 from app.config import settings
+from app.database import get_db
+from app.main import create_app
 
 
 def test_register_creates_user_hashes_password_and_rejects_duplicate_email(
@@ -93,3 +98,56 @@ def test_current_user_requires_valid_bearer_token(client: TestClient) -> None:
     assert me.status_code == 200
     assert me.json()["email"] == "carol@example.com"
     assert me.json()["role"] == "customer"
+
+
+def test_admin_guard_rejects_non_admin_with_403(db_session: Session) -> None:
+    require_admin = getattr(auth_module, "require_admin", None)
+    assert require_admin is not None, "require_admin dependency is missing"
+
+    local_app = create_app()
+    local_app.dependency_overrides[get_db] = lambda: db_session
+
+    @local_app.get("/_test-admin")
+    def _admin_only(_admin: auth_module.User = Depends(require_admin)) -> dict[str, bool]:
+        return {"ok": True}
+
+    customer = auth_module.User(
+        email="customer@example.com",
+        name="Customer",
+        password_hash=auth_module.hash_password("secret-password"),
+        role="customer",
+        created_at=utc_now(),
+    )
+    admin = auth_module.User(
+        email="admin@example.com",
+        name="Admin",
+        password_hash=auth_module.hash_password("secret-password"),
+        role="admin",
+        created_at=utc_now(),
+    )
+    db_session.add_all([customer, admin])
+    db_session.flush()
+
+    with TestClient(local_app) as local_client:
+        customer_token = local_client.post(
+            "/api/auth/login",
+            json={"email": "customer@example.com", "password": "secret-password"},
+        ).json()["access_token"]
+        admin_token = local_client.post(
+            "/api/auth/login",
+            json={"email": "admin@example.com", "password": "secret-password"},
+        ).json()["access_token"]
+
+        forbidden = local_client.get(
+            "/_test-admin",
+            headers={"Authorization": f"Bearer {customer_token}"},
+        )
+        assert forbidden.status_code == 403
+        assert forbidden.json()["error"]["code"] == "forbidden"
+
+        allowed = local_client.get(
+            "/_test-admin",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert allowed.status_code == 200
+        assert allowed.json() == {"ok": True}
