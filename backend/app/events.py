@@ -124,6 +124,19 @@ def update_event(
     return _commit_unique_code(db, event, code)
 
 
+@events_router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_event(
+    event_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_admin)],
+) -> None:
+    event = db.get(Event, event_id)
+    if event is None:
+        raise AppError(404, "event_not_found", f"Event {event_id} not found")
+    db.delete(event)
+    db.commit()
+
+
 def _as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
