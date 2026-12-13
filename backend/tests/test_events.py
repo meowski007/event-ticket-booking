@@ -324,3 +324,24 @@ def test_admin_updates_event_and_returns_404_when_missing(
     assert ok.json()["name"] == "Updated Show"
     assert ok.json()["venue"] == "New Hall"
     assert ok.json()["seats_available"] == 65
+
+
+def test_admin_deletes_event_and_returns_404_when_missing(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    created = _seed_event(client, admin_headers, event_code="DEL-1", name="Delete Me")
+
+    forbidden = client.delete(f"/api/events/{created['id']}", headers=customer_headers)
+    assert forbidden.status_code == 403
+
+    missing = client.delete("/api/events/999999", headers=admin_headers)
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "event_not_found"
+
+    deleted = client.delete(f"/api/events/{created['id']}", headers=admin_headers)
+    assert deleted.status_code == 204
+
+    listing = client.get("/api/events")
+    assert all(item["id"] != created["id"] for item in listing.json())
