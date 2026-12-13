@@ -336,3 +336,23 @@ def test_cannot_cancel_booking_after_event_starts(
     rejected = client.post(f"/api/bookings/{booking['id']}/cancel", headers=customer_headers)
     assert rejected.status_code == 409
     assert rejected.json()["error"]["code"] == "event_started"
+
+
+def test_cannot_cancel_booking_twice(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    event = _create_event(client, admin_headers, event_code="TWICE-1", seats_available=10)
+    booking = client.post(
+        "/api/bookings",
+        json={"event_id": event["id"], "tickets": 2},
+        headers=customer_headers,
+    ).json()
+
+    first = client.post(f"/api/bookings/{booking['id']}/cancel", headers=customer_headers)
+    assert first.status_code == 200
+
+    second = client.post(f"/api/bookings/{booking['id']}/cancel", headers=customer_headers)
+    assert second.status_code == 409
+    assert second.json()["error"]["code"] == "already_cancelled"
