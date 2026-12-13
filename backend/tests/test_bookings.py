@@ -52,3 +52,27 @@ def test_valid_booking_creates_record_and_decreases_seats(
     events_after = client.get("/api/events").json()
     matched = next(item for item in events_after if item["id"] == event["id"])
     assert matched["seats_available"] == 7
+
+
+def test_booking_rejects_invalid_ticket_counts_without_changing_seats(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    event = _create_event(client, admin_headers, event_code="INV-1", seats_available=8)
+
+    invalid_payloads = [
+        {"event_id": event["id"], "tickets": 0},
+        {"event_id": event["id"], "tickets": -2},
+        {"event_id": event["id"], "tickets": 2.5},
+        {"event_id": event["id"], "tickets": "2"},
+        {"event_id": event["id"]},
+    ]
+    for payload in invalid_payloads:
+        resp = client.post("/api/bookings", json=payload, headers=customer_headers)
+        assert resp.status_code == 422
+        assert resp.json()["error"]["code"] == "validation_error"
+
+        events_now = client.get("/api/events").json()
+        current = next(item for item in events_now if item["id"] == event["id"])
+        assert current["seats_available"] == 8
