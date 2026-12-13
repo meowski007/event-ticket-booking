@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import { AdminPage } from './AdminPage'
 import { clearStoredToken, fetchMe, getStoredToken, User } from './api'
 import { LoginPage, RegisterPage } from './AuthPages'
 import { BookingsPage } from './BookingsPage'
@@ -53,6 +54,11 @@ export default function App() {
                     My Bookings
                   </Link>
                 )}
+                {user?.role === 'admin' && (
+                  <Link to="/admin" className="hover:text-[#e4572e]">
+                    Admin
+                  </Link>
+                )}
               </nav>
             </div>
 
@@ -96,6 +102,10 @@ export default function App() {
             <Route
               path="/bookings"
               element={<BookingsPage user={user} authLoading={authLoading} />}
+            />
+            <Route
+              path="/admin"
+              element={<AdminPage user={user} authLoading={authLoading} />}
             />
             <Route path="/login" element={<LoginPage onAuthenticated={setUser} />} />
             <Route path="/register" element={<RegisterPage onAuthenticated={setUser} />} />

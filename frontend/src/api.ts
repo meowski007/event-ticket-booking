@@ -161,3 +161,40 @@ export async function cancelBooking(bookingId: number): Promise<BookingItem> {
     method: 'POST',
   })
 }
+
+export interface EventPayload {
+  event_code: string
+  name: string
+  venue: string
+  category: EventCategory
+  starts_at: string
+  ticket_price: string
+  seats_available: number
+}
+
+export async function createEvent(payload: EventPayload): Promise<EventItem> {
+  return apiRequest<EventItem>('/api/events', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateEvent(eventId: number, payload: EventPayload): Promise<EventItem> {
+  return apiRequest<EventItem>(`/api/events/${eventId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function deleteEvent(eventId: number): Promise<void> {
+  await apiRequest<void>(`/api/events/${eventId}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function addEventSeats(eventId: number, seats: number): Promise<EventItem> {
+  return apiRequest<EventItem>(`/api/events/${eventId}/add-seats`, {
+    method: 'POST',
+    body: JSON.stringify({ seats }),
+  })
+}
