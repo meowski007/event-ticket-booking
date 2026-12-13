@@ -70,3 +70,26 @@ def test_login_returns_jwt_and_rejects_bad_credentials_ambiguously(
     assert unknown_email.status_code == 401
     assert wrong_pw.json() == unknown_email.json()
     assert wrong_pw.json()["error"]["code"] == "invalid_credentials"
+
+
+def test_current_user_requires_valid_bearer_token(client: TestClient) -> None:
+    missing = client.get("/api/auth/me")
+    assert missing.status_code == 401
+
+    invalid = client.get("/api/auth/me", headers={"Authorization": "Bearer not-a-token"})
+    assert invalid.status_code == 401
+
+    client.post(
+        "/api/auth/register",
+        json={"email": "carol@example.com", "name": "Carol", "password": "secret-password"},
+    )
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "carol@example.com", "password": "secret-password"},
+    )
+    token = login.json()["access_token"]
+
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
+    assert me.json()["email"] == "carol@example.com"
+    assert me.json()["role"] == "customer"
