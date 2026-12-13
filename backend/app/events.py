@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
-from sqlalchemy import DateTime, Integer, Numeric, String, select, update
+from sqlalchemy import DateTime, Integer, Numeric, String, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -170,6 +170,7 @@ def _as_utc(value: datetime) -> datetime:
 def list_events(
     db: Annotated[Session, Depends(get_db)],
     clock: Annotated[Clock, Depends(get_clock)],
+    q: str | None = None,
     name: str | None = None,
     venue: str | None = None,
     category: EventCategory | None = None,
@@ -180,6 +181,15 @@ def list_events(
 ) -> list[Event]:
     now = clock()
     stmt = select(Event).where(Event.starts_at > now)
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Event.name.ilike(pattern),
+                Event.venue.ilike(pattern),
+                Event.event_code.ilike(pattern),
+            )
+        )
     if name and name.strip():
         stmt = stmt.where(Event.name.ilike(f"%{name.strip()}%"))
     if venue and venue.strip():
