@@ -1,6 +1,9 @@
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.bookings import Booking
 
 
 def _create_event(
@@ -118,3 +121,39 @@ def test_booking_already_started_event_is_rejected(
     )
     assert rejected.status_code == 409
     assert rejected.json()["error"]["code"] == "event_started"
+
+
+def test_booking_keeps_price_at_booking_time_after_event_price_update(
+    client: TestClient,
+    db_session: Session,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    event = _create_event(
+        client, admin_headers, event_code="PRICE-1", ticket_price="40.00", seats_available=10
+    )
+    booking = client.post(
+        "/api/bookings",
+        json={"event_id": event["id"], "tickets": 2},
+        headers=customer_headers,
+    ).json()
+    assert Decimal(str(booking["total_price"])) == Decimal("80.00")
+
+    updated = client.put(
+        f"/api/events/{event['id']}",
+        json={
+            "event_code": event["event_code"],
+            "name": event["name"],
+            "venue": event["venue"],
+            "category": event["category"],
+            "starts_at": event["starts_at"],
+            "ticket_price": "95.00",
+            "seats_available": event["seats_available"] - 2,
+        },
+        headers=admin_headers,
+    )
+    assert updated.status_code == 200
+
+    stored = db_session.get(Booking, booking["id"])
+    assert stored is not None
+    assert stored.total_price == Decimal("80.00")
