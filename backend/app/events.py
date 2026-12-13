@@ -137,6 +137,8 @@ def list_events(
     category: EventCategory | None = None,
     starts_from: datetime | None = None,
     starts_to: datetime | None = None,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
 ) -> list[Event]:
     now = clock()
     stmt = select(Event).where(Event.starts_at > now)
@@ -150,5 +152,9 @@ def list_events(
         stmt = stmt.where(Event.starts_at >= _as_utc(starts_from))
     if starts_to is not None:
         stmt = stmt.where(Event.starts_at <= _as_utc(starts_to))
+    if min_price is not None:
+        stmt = stmt.where(Event.ticket_price >= min_price)
+    if max_price is not None:
+        stmt = stmt.where(Event.ticket_price <= max_price)
     stmt = stmt.order_by(Event.starts_at.asc())
     return list(db.scalars(stmt).all())
