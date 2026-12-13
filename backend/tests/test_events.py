@@ -292,3 +292,35 @@ def test_search_events_combines_all_filters(
     )
     assert resp.status_code == 200
     assert [item["event_code"] for item in resp.json()] == ["MATCH"]
+
+
+def test_admin_updates_event_and_returns_404_when_missing(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    created = _seed_event(client, admin_headers, event_code="UPD-1", name="Original")
+    updated_payload = {
+        "event_code": "UPD-1",
+        "name": "Updated Show",
+        "venue": "New Hall",
+        "category": "theatre",
+        "starts_at": "2026-12-24T19:30:00Z",
+        "ticket_price": "88.00",
+        "seats_available": 65,
+    }
+
+    forbidden = client.put(
+        f"/api/events/{created['id']}", json=updated_payload, headers=customer_headers
+    )
+    assert forbidden.status_code == 403
+
+    missing = client.put("/api/events/999999", json=updated_payload, headers=admin_headers)
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "event_not_found"
+
+    ok = client.put(f"/api/events/{created['id']}", json=updated_payload, headers=admin_headers)
+    assert ok.status_code == 200
+    assert ok.json()["name"] == "Updated Show"
+    assert ok.json()["venue"] == "New Hall"
+    assert ok.json()["seats_available"] == 65
