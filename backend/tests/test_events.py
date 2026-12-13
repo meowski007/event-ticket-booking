@@ -228,3 +228,16 @@ def test_search_events_by_date_range(
     )
     assert resp.status_code == 200
     assert [item["event_code"] for item in resp.json()] == ["D2"]
+
+
+def test_search_events_by_price_range(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    _seed_event(client, admin_headers, event_code="P1", name="Cheap", ticket_price="15.00")
+    _seed_event(client, admin_headers, event_code="P2", name="Mid", ticket_price="45.00")
+    _seed_event(client, admin_headers, event_code="P3", name="VIP", ticket_price="120.00")
+
+    resp = client.get("/api/events", params={"min_price": "20.00", "max_price": "60.00"})
+    assert resp.status_code == 200
+    assert [item["event_code"] for item in resp.json()] == ["P2"]
